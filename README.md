@@ -95,7 +95,7 @@ Start the Streamlit web application:
 
 ```bash
 streamlit run app.py
-```
+```S
 
 The application will automatically open in your default web browser at:
 ```
