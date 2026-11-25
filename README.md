@@ -11,7 +11,7 @@ This system uses a trained Random Forest model to detect malicious network traff
 - Display model performance metrics
 - Generate downloadable reports
 
-## 🏗️ Project Structure
+## Project Structure
 
 ```
 project/
@@ -48,7 +48,7 @@ project/
     └── feature_importance.csv
 ```
 
-## 🚀 Installation
+## Installation
 
 ### Prerequisites
 
@@ -89,7 +89,7 @@ Ensure the following files exist in the `models/` directory:
 
 These files should already exist if you have trained the model using `trainmodel.py`.
 
-## 🎯 Running the Application
+## Running the Application
 
 Start the Streamlit web application:
 
@@ -143,7 +143,7 @@ http://localhost:8501
   - Suspicious records only (CSV)
 - Additional statistics and error analysis
 
-## 📊 Model Performance
+## Model Performance
 
 The trained Random Forest model achieves the following performance on the test set:
 
@@ -154,7 +154,7 @@ The trained Random Forest model achieves the following performance on the test s
 - **ROC-AUC:** 0.9804
 - **PR-AUC:** 0.9839
 
-## 📁 Supported CSV Format
+## Supported CSV Format
 
 The uploaded CSV file should contain network traffic features compatible with the UNSW-NB15 dataset. Expected features include:
 
@@ -179,7 +179,7 @@ The uploaded CSV file should contain network traffic features compatible with th
 - attack_cat: Attack category - for reference
 - id: Record identifier - will be ignored during prediction
 
-## 🔧 Technical Details
+## Technical Details
 
 ### Model Configuration
 
@@ -198,7 +198,7 @@ The uploaded CSV file should contain network traffic features compatible with th
 - Missing values: Handled by imputers
 - Infinite values: Replaced with NaN
 
-## 🛡️ Security Notes
+## Security Notes
 
 - The model is trained on the UNSW-NB15 dataset
 - Do not use this system for production security without additional validation

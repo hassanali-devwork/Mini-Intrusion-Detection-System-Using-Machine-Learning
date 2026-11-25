@@ -1,16 +1,3 @@
-"""
-Experimental real-time laptop network monitor for the user's UNSW-NB15 Random Forest.
-
-IMPORTANT:
-- Captures real packets on a selected Windows adapter using Npcap + Scapy.
-- Aggregates packets into directional 5-tuples and extracts the 42 columns
-  expected by the uploaded ColumnTransformer.
-- Many UNSW-NB15 statistical features are dataset-specific. This script uses
-  approximations for unavailable flow/history features; predictions are
-  exploratory, NOT a validated production IDS.
-- Use only on your own device/network or networks you are authorized to monitor.
-"""
-
 import time
 import threading
 from collections import defaultdict, deque
@@ -24,7 +11,6 @@ from scapy.all import sniff, IP, TCP, UDP, conf, get_if_list
 MODEL_PATH = "models/random_forest_ids.joblib"
 PREPROCESSOR_PATH = "models/preprocessor.joblib"
 
-# Exact original feature order from the uploaded preprocessor.
 FEATURES = [
     "dur", "proto", "service", "state", "spkts", "dpkts", "sbytes", "dbytes",
     "rate", "sttl", "dttl", "sload", "dload", "sloss", "dloss", "sinpkt",
@@ -41,15 +27,12 @@ FLOW_IDLE_SECONDS = 8
 MAX_FLOW_AGE_SECONDS = 30
 DISPLAY_LIMIT = 500
 
-
 def load_artifacts():
     preprocessor = joblib.load(PREPROCESSOR_PATH)
     model = joblib.load(MODEL_PATH)
     return preprocessor, model
 
-
 def packet_info(packet):
-    """Return normalized packet metadata; skip packets without IPv4."""
     if IP not in packet:
         return None
     ip = packet[IP]
@@ -68,7 +51,6 @@ def packet_info(packet):
     else:
         sport = dport = 0
         flags, window, tcp_seq = "", 0, 0
-
     return {
         "time": float(packet.time),
         "src": ip.src, "dst": ip.dst,
@@ -79,7 +61,6 @@ def packet_info(packet):
         "flags": flags, "window": window, "seq": tcp_seq,
         "payload_len": max(0, int(len(packet)) - int(ip.ihl) * 4),
     }
-
 
 def new_flow(info):
     return {
@@ -95,9 +76,7 @@ def new_flow(info):
         "payload_total": 0,
     }
 
-
 def make_features(flow):
-    """Create all 42 columns; non-observable UNSW statistics are approximated."""
     duration = max(0.000001, flow["last"] - flow["start"])
     src_n = len(flow["src_lengths"])
     dst_n = len(flow["dst_lengths"])
@@ -117,8 +96,6 @@ def make_features(flow):
     si, di = intervals(flow["src_times"]), intervals(flow["dst_times"])
     src_ipg, dst_ipg = mean(si), mean(di)
 
-    # UNSW's "service" cannot be inferred exactly from packet capture;
-    # map common destination ports to a rough service label.
     port_service = {
         20: "ftp-data", 21: "ftp", 22: "ssh", 25: "smtp", 53: "dns",
         80: "http", 110: "pop3", 123: "ntp", 143: "imap", 443: "https",
@@ -126,18 +103,14 @@ def make_features(flow):
     }
     service = port_service.get(flow["dport"], "-")
 
-    # Approximate state from observed TCP flags.
     flags = flow["tcp_flags"]
     if flow["proto"] == "tcp":
-        state = "FIN" if "F" in flags else ("CON" if "A" in flags else
-                 ("INT" if "S" in flags else "REQ"))
+        state = "FIN" if "F" in flags else ("CON" if "A" in flags else ("INT" if "S" in flags else "REQ"))
     elif flow["proto"] == "udp":
         state = "CON"
     else:
         state = "INT"
 
-    # The CT* UNSW features require dataset-specific connection history.
-    # Use conservative local flow counts / indicator approximations.
     f = {
         "dur": duration, "proto": flow["proto"], "service": service, "state": state,
         "spkts": src_n, "dpkts": dst_n, "sbytes": src_bytes, "dbytes": dst_bytes,
@@ -158,7 +131,6 @@ def make_features(flow):
         "is_sm_ips_ports": int(flow["src"] == flow["dst"] and flow["sport"] == flow["dport"]),
     }
     return {name: f.get(name, 0) for name in FEATURES}
-
 
 class CaptureEngine:
     def __init__(self, interface, threshold, preprocessor, model):
@@ -190,7 +162,6 @@ class CaptureEngine:
         except Exception as exc:
             self.error = f"Model inference failed: {exc}"
             return
-
         row = {
             "time": datetime.fromtimestamp(flow["last"]).strftime("%H:%M:%S"),
             "src": flow["src"], "dst": flow["dst"],
@@ -269,50 +240,38 @@ class CaptureEngine:
         self.stop_event.set()
         self.running = False
 
-
 @st.cache_resource
 def get_artifacts():
     return load_artifacts()
 
-
 def main():
-    st.set_page_config(page_title="Laptop Live Network IDS", page_icon="🛡️",
-                      layout="wide")
-    st.title("🛡️ Laptop Live Network Monitor")
+    st.set_page_config(page_title="Laptop Live Network IDS", layout="wide")
+    st.title("Laptop Live Network Monitor")
     st.caption("Real packet capture • Your uploaded Random Forest + preprocessor")
-
     st.warning(
         "Experimental live predictions: this capture pipeline approximates several "
         "UNSW-NB15 statistical features. Do not treat alerts as validated security findings."
     )
-
     try:
         preprocessor, model = get_artifacts()
     except Exception as exc:
         st.error(f"Could not load model files: {exc}")
         st.info("Place both joblib files in the models/ folder, or update the paths at the top.")
         st.stop()
-
-    # Capture settings in main page (center)
     st.markdown("### Capture Settings")
     st.markdown("**Permission:** run the terminal as Administrator. Install Npcap.")
-    
     interfaces = get_if_list()
     interface = st.selectbox("Network adapter", interfaces)
     st.caption("Choose your Wi-Fi/Ethernet or virtual adapter (VPN/VM) if listed.")
-    
     threshold = st.slider("Alert probability threshold", 0.50, 0.99, 0.75, 0.01)
-    
     col1, col2 = st.columns(2)
     with col1:
         start = st.button("▶ Start capture", type="primary")
     with col2:
         stop = st.button("■ Stop capture")
-
     if "capture_engine" not in st.session_state:
         st.session_state.capture_engine = None
     engine = st.session_state.capture_engine
-
     if start:
         if engine:
             engine.stop()
@@ -321,7 +280,6 @@ def main():
         engine.start()
     if stop and engine:
         engine.stop()
-
     if engine:
         with engine.lock:
             packet_count = engine.packet_count
@@ -346,9 +304,7 @@ def main():
             st.dataframe(alerts, width="stretch", hide_index=True)
     else:
         st.info("Select an adapter and press Start capture.")
-
     st.caption("Capture is limited to packets visible to the selected adapter and your permissions.")
-
 
 if __name__ == "__main__":
     main()
